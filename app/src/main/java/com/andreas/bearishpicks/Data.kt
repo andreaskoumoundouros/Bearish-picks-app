@@ -15,16 +15,18 @@ import kotlin.math.roundToInt
 
 val NY: ZoneId = ZoneId.of("America/New_York")
 
-/** One day's bearish list, as the scheduled task writes it to bearish.json. */
+/** One day's lists, as the scheduled task writes them to picks.json. */
 data class Pick(val sym: String, val headline: String, val close: Double?)
+data class PickList(val name: String, val avg: Double?, val picks: List<Pick>)
 data class Feed(
     val at: Long,
     val date: String,
     val done: Boolean,
-    val bear: Double?,
     val tech: Double?,
-    val picks: List<Pick>,
-)
+    val lists: List<PickList>,
+) {
+    val symbols: List<String> get() = lists.flatMap { l -> l.picks.map { it.sym } }.distinct()
+}
 
 /** One symbol's regular session, from Yahoo's 5-minute chart. */
 data class Quote(
@@ -42,13 +44,9 @@ private val SYMBOL = Regex("""[A-Z][A-Z.\-]{0,7}""")
 private fun JSONObject.num(k: String): Double? =
     if (has(k) && !isNull(k)) optDouble(k).takeIf { it.isFinite() } else null
 
-fun parseFeed(text: String): Feed {
-    val o = JSONObject(text)
-    val date = o.optString("date")
-    require(DATE.matches(date)) { "feed has no date" }
-    val done = o.optBoolean("done", false)
-    val arr = o.optJSONArray("picks") ?: JSONArray()
-    val picks = (0 until arr.length())
+private fun parsePicks(arr: JSONArray?, done: Boolean): List<Pick> {
+    if (arr == null) return emptyList()
+    return (0 until arr.length())
         .mapNotNull { arr.optJSONObject(it) }
         .mapNotNull { p ->
             val sym = p.optString("sym").trim()
@@ -56,8 +54,28 @@ fun parseFeed(text: String): Feed {
             else Pick(sym, p.optString("headline").trim(), if (done) p.num("close") else null)
         }
         .take(3)
+}
+
+/**
+ * Format: {"at", "date", "done", "tech", "lists": [{"name", "avg", "picks": [{"sym", "headline", "close"}]}]}.
+ * The older bearish-only format ("bear" and "picks" at the top) still reads as one list.
+ */
+fun parseFeed(text: String): Feed {
+    val o = JSONObject(text)
+    val date = o.optString("date")
+    require(DATE.matches(date)) { "feed has no date" }
+    val done = o.optBoolean("done", false)
+    val arr = o.optJSONArray("lists")
+    val lists = if (arr != null) {
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { l ->
+            PickList(l.optString("name").trim().ifEmpty { "Picks" }, if (done) l.num("avg") else null,
+                parsePicks(l.optJSONArray("picks"), done))
+        }.take(4)
+    } else {
+        listOf(PickList("Bearish", if (done) o.num("bear") else null, parsePicks(o.optJSONArray("picks"), done)))
+    }
     val at = runCatching { Instant.parse(o.optString("at")).toEpochMilli() }.getOrDefault(0L)
-    return Feed(at, date, done, if (done) o.num("bear") else null, if (done) o.num("tech") else null, picks)
+    return Feed(at, date, done, if (done) o.num("tech") else null, lists)
 }
 
 fun httpGet(url: String): String {
@@ -111,13 +129,14 @@ fun quoteFrom(o: JSONObject): Quote {
 
 // ---- What the widget shows ----
 
-data class RowData(val sym: String, val pct: String, val meta: String, val headline: String, val quote: Quote?)
+data class RowData(val key: String, val sym: String, val pct: String, val meta: String, val headline: String, val quote: Quote?)
+data class Section(val name: String, val avg: String, val rows: List<RowData>)
 data class ViewData(
     val label: String,
     val hero: String,
     val noun: String,
     val vs: String?,
-    val rows: List<RowData>,
+    val sections: List<Section>,
     val empty: String?,
 )
 
@@ -125,14 +144,15 @@ fun pct(v: Double?): String = if (v == null) "-" else String.format(Locale.US, "
 fun price(v: Double): String = String.format(Locale.US, if (v >= 1000) "%.0f" else "%.2f", v)
 
 /**
- * The hero is the list's average move: from the open while the market runs,
- * open to close once the evening run has written the result.
+ * The hero is the first list's average move (bullish): from the open while the market runs,
+ * open to close once the evening run has written the result. The other lists and the tech
+ * average go on the line under it, and each list gets its own section of rows.
  */
 fun buildView(feed: Feed?, quotes: Map<String, Quote>, nowMs: Long, loadedAt: Long, error: String?): ViewData {
     val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs), NY)
     val stale = error != null && nowMs - loadedAt > 45 * 60_000
     if (feed == null) {
-        return ViewData("Bearish", if (error != null) "No feed" else "Loading",
+        return ViewData("Picks", if (error != null) "No feed" else "Loading",
             if (error != null) "can't reach the feed" else "first refresh", null, emptyList(), "Picks come after 8:45 ET")
     }
     val today = now.toLocalDate().toString()
@@ -145,32 +165,43 @@ fun buildView(feed: Feed?, quotes: Map<String, Quote>, nowMs: Long, loadedAt: Lo
     fun move(p: Pick): Double? =
         if (feed.done && p.close != null) p.close
         else live(p)?.takeIf { opened }?.let { (it.last - it.open) / it.open * 100 }
+    fun avgOf(l: PickList): Double? {
+        if (feed.done && l.avg != null) return l.avg
+        val moves = l.picks.mapNotNull(::move)
+        return if (moves.isEmpty()) null else moves.average()
+    }
 
-    val moves = feed.picks.mapNotNull(::move)
-    val avg = if (moves.isEmpty()) null else moves.average()
+    val lists = feed.lists.filter { it.picks.isNotEmpty() }
     val ageDays = if (feed.at > 0) (nowMs - feed.at) / 86_400_000 else 0
     val tail = (if (ageDays >= 2) " · ${ageDays}d ago" else "") + (if (stale) " · offline" else "")
     val weekday = if (isToday) "" else LocalDate.parse(feed.date).dayOfWeek
         .getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
 
+    val first = lists.firstOrNull()
+    val firstAvg = first?.let(::avgOf)
+    val when_ = if (feed.done || closed) "at close" else "from open"
     val (hero, noun) = when {
-        feed.picks.isEmpty() -> "None today" to "no bearish picks$tail"
-        feed.done && feed.bear != null -> pct(feed.bear) to "avg at close$tail"
-        avg != null -> pct(avg) to ((if (closed) "avg at close" else "avg from open") + tail)
-        else -> "Opens 9:30" to "${feed.picks.size} picks today$tail"
+        first == null -> "None today" to "no picks$tail"
+        firstAvg != null -> pct(firstAvg) to "${first.name.lowercase()} avg $when_$tail"
+        else -> "Opens 9:30" to "${lists.sumOf { it.picks.size }} picks today$tail"
     }
-    val rows = feed.picks.map { p ->
-        val q = live(p)
-        val meta = q?.let { "${price(it.last)}  L ${price(it.lo)}  H ${price(it.hi)}" }
-            ?: if (opened) "No prices" else "Opens 9:30"
-        RowData(p.sym, pct(move(p)), meta, p.headline, q)
+    val others = lists.drop(1).mapNotNull { l -> avgOf(l)?.let { "${l.name} ${pct(it)}" } } +
+        listOfNotNull(feed.tech?.let { "Tech ${pct(it)}" })
+
+    val sections = lists.map { l ->
+        Section(l.name, pct(avgOf(l)), l.picks.map { p ->
+            val q = live(p)
+            val meta = q?.let { "${price(it.last)}  L ${price(it.lo)}  H ${price(it.hi)}" }
+                ?: if (opened) "No prices" else "Opens 9:30"
+            RowData(l.name + ":" + p.sym, p.sym, pct(move(p)), meta, p.headline, q)
+        })
     }
     return ViewData(
-        label = "Bearish" + if (weekday.isNotEmpty()) " · $weekday" else "",
+        label = "Picks" + if (weekday.isNotEmpty()) " · $weekday" else "",
         hero = hero,
         noun = noun,
-        vs = if (feed.done && feed.tech != null) "Tech ${pct(feed.tech)}" else null,
-        rows = rows,
-        empty = if (rows.isEmpty()) "Nothing bearish today" else null,
+        vs = others.joinToString(" · ").ifEmpty { null },
+        sections = sections,
+        empty = if (sections.isEmpty()) "No picks today" else null,
     )
 }

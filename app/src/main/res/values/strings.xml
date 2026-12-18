@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bearish Picks</string>
-    <string name="widget_description">Today\'s three bearish picks with intraday moves and the close result</string>
+    <string name="app_name">Tech Picks</string>
+    <string name="widget_description">Today\'s bullish and bearish picks with intraday moves and the close result</string>
 </resources>

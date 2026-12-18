@@ -1,12 +1,12 @@
-# Bearish Picks (Android widget)
+# Tech Picks (Android widget)
 
-Home-screen widget for the stonks project's daily bearish list. Kotlin, Jetpack Glance, minSdk 31.
+Home-screen widget for the stonks project's daily bullish and bearish lists. Kotlin, Jetpack Glance, minSdk 31.
 
 ## What it shows
 
-- Hero: average move of the bearish picks. From the open during the session, open to close once the evening run has the result.
-- Rows: ticker, 5-minute price line since the open (dashed line = open), % move. Taller sizes add last price and day low/high; large adds the top headline.
-- After the close: the tech-universe average beside the hero.
+- Hero: average move of the bullish picks. From the open during the session, open to close once the evening run has the result.
+- Rows, bullish first then bearish: ticker, 5-minute price line since the open (dashed line = open), % move. Taller sizes add last price and day low/high; large adds the top headline.
+- Under the hero: the bearish average and, after the close, the tech-universe average.
 - Tap a row to open the ticker on Yahoo Finance. Tap the refresh icon to refresh now.
 
 ## Background strength
@@ -17,7 +17,7 @@ Android doesn't let widgets blur the wallpaper, so this is a plain see-through t
 
 ## Data
 
-- Picks: `bearish.json` in the public repo `andreaskoumoundouros/Stonks-feed`, written by the Claude scheduled task
+- Picks: `picks.json` in the public repo `andreaskoumoundouros/Stonks-feed`, written by the Claude scheduled task
   "Bearish Picks feed" on weekdays at 9:11 and 17:11 Eastern. URL is `FEED_URL` in `app/build.gradle.kts`.
 - Prices: `https://query1.finance.yahoo.com/v8/finance/chart/<SYM>?interval=5m&range=1d` (unofficial, no key).
 - Refresh: WorkManager every 15 minutes (Android's minimum) while a widget is placed, network required.
@@ -29,15 +29,20 @@ Feed format:
   "at": "2026-12-17T22:11:30Z",
   "date": "2026-12-17",
   "done": true,
-  "bear": 2.173,
   "tech": 2.032,
-  "picks": [
-    {"sym": "CSCO", "headline": "Cisco Warns of Actively Exploited Critical Firewall Flaw", "close": 2.639}
+  "lists": [
+    {"name": "Bullish", "avg": -1.294, "picks": [
+      {"sym": "ACN", "headline": "Accenture (ACN) Q1 Fiscal 2027 Earnings Beat Estimates, Bookings Reach $21.5B", "close": -5.781}
+    ]},
+    {"name": "Bearish", "avg": 2.173, "picks": [
+      {"sym": "CSCO", "headline": "Cisco Warns of Actively Exploited Critical Firewall Flaw", "close": 2.639}
+    ]}
   ]
 }
 ```
 
-`done` is false until the after-close result exists; then `bear`, `tech` and each `close` (open-to-close %) are filled.
+`done` is false until the after-close result exists; then `tech`, each list's `avg` and each `close` (open-to-close %) are filled.
+The first list is the hero (bullish). The older bearish-only format (`bear` and `picks` at the top) still parses.
 
 ## Build
 

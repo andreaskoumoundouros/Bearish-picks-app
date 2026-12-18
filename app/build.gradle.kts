@@ -18,7 +18,7 @@ android {
         // Public feed written by the "Bearish Picks feed" scheduled task.
         buildConfigField(
             "String", "FEED_URL",
-            "\"https://raw.githubusercontent.com/andreaskoumoundouros/Stonks-feed/main/bearish.json\""
+            "\"https://raw.githubusercontent.com/andreaskoumoundouros/Stonks-feed/main/picks.json\""
         )
     }
 

@@ -189,7 +189,7 @@ private fun Head(v: ViewData, hero: TextUnit, showVs: Boolean) {
         Text(v.noun, style = style(13.sp, SOFT), maxLines = 2)
         if (showVs && v.vs != null) {
             Spacer(GlanceModifier.height(4.dp))
-            Text(v.vs, style = style(13.sp, bold = true), maxLines = 1)
+            Text(v.vs, style = style(13.sp, bold = true), maxLines = 2)
         }
     }
 }
@@ -201,7 +201,18 @@ private fun Picks(v: ViewData, width: Dp, meta: Boolean, news: Boolean, small: B
         return
     }
     LazyColumn(GlanceModifier.fillMaxSize()) {
-        items(v.rows, itemId = { it.sym.hashCode().toLong() }) { r -> PickRow(r, width, meta, news, small) }
+        for (s in v.sections) {
+            item(itemId = ("head:" + s.name).hashCode().toLong()) { SectionHead(s) }
+            items(s.rows, itemId = { it.key.hashCode().toLong() }) { r -> PickRow(r, width, meta, news, small) }
+        }
+    }
+}
+
+@Composable
+private fun SectionHead(s: Section) {
+    Row(GlanceModifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(s.name.uppercase(), GlanceModifier.defaultWeight(), style(11.sp, SOFT, bold = true), maxLines = 1)
+        Text(s.avg, style = style(11.sp, SOFT, bold = true, end = true), maxLines = 1)
     }
 }
 

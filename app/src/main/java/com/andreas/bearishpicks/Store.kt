@@ -38,11 +38,11 @@ class Store(context: Context) {
             val old = quotes()
             val out = JSONObject()
             var fetched = 0
-            for (pick in feed.picks) {
-                val q = runCatching { fetchQuote(pick.sym) }.getOrNull()?.also { fetched++ } ?: old[pick.sym]
-                if (q != null) out.put(pick.sym, q.toJson())
+            for (sym in feed.symbols) {
+                val q = runCatching { fetchQuote(sym) }.getOrNull()?.also { fetched++ } ?: old[sym]
+                if (q != null) out.put(sym, q.toJson())
             }
-            val pricesDown = feed.picks.isNotEmpty() && fetched == 0
+            val pricesDown = feed.symbols.isNotEmpty() && fetched == 0
             p.edit()
                 .putString("feed", raw)
                 .putString("quotes", out.toString())
