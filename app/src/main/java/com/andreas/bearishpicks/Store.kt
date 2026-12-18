@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 const val DEFAULT_ALPHA = 0.55f
 
-/** Last good feed and quotes, plus each widget's background strength. */
+/** Last good feed and quotes, plus each widget's settings. */
 class Store(context: Context) {
     private val p = context.applicationContext.getSharedPreferences("bearish", Context.MODE_PRIVATE)
 
@@ -23,11 +23,19 @@ class Store(context: Context) {
     val loadedAt: Long get() = p.getLong("loadedAt", 0L)
     val error: String? get() = p.getString("error", null)
 
-    fun defaultAlpha(): Float = p.getFloat("alpha_default", DEFAULT_ALPHA)
-    fun alpha(appWidgetId: Int): Float = p.getFloat("alpha_$appWidgetId", defaultAlpha())
-    fun setAlpha(appWidgetId: Int, a: Float) = p.edit().putFloat("alpha_$appWidgetId", a).apply()
-    fun setDefaultAlpha(a: Float) = p.edit().putFloat("alpha_default", a).apply()
-    fun forget(appWidgetId: Int) = p.edit().remove("alpha_$appWidgetId").apply()
+    /** The default for new widgets and for widgets with no setting of their own. */
+    fun defaultConfig(): WidgetConfig =
+        WidgetConfig.fromJson(p.getString("cfg_default", null), WidgetConfig(alpha = p.getFloat("alpha_default", DEFAULT_ALPHA)))
+
+    fun config(appWidgetId: Int): WidgetConfig {
+        val base = defaultConfig()
+        val legacy = if (p.contains("alpha_$appWidgetId")) base.copy(alpha = p.getFloat("alpha_$appWidgetId", base.alpha)) else base
+        return WidgetConfig.fromJson(p.getString("cfg_$appWidgetId", null), legacy)
+    }
+
+    fun setConfig(appWidgetId: Int, c: WidgetConfig) = p.edit().putString("cfg_$appWidgetId", c.toJson()).apply()
+    fun setDefaultConfig(c: WidgetConfig) = p.edit().putString("cfg_default", c.toJson()).apply()
+    fun forget(appWidgetId: Int) = p.edit().remove("cfg_$appWidgetId").remove("alpha_$appWidgetId").apply()
 
     /** Feed first, then each pick's chart. A failed symbol keeps its last quote. */
     suspend fun refresh() = withContext(Dispatchers.IO) {

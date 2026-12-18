@@ -8,14 +8,14 @@ import android.graphics.Paint
 import android.graphics.Path
 
 /** The day's price line, with the open as a dashed level. Glance has no canvas, so this is a bitmap. */
-fun sparkBitmap(context: Context, q: Quote?, widthDp: Float, heightDp: Float): Bitmap {
+fun sparkBitmap(context: Context, q: Quote?, widthDp: Float, heightDp: Float, lineColor: Int, dashColor: Int): Bitmap {
     val d = context.resources.displayMetrics.density
     val w = (widthDp * d).toInt().coerceAtLeast(1)
     val h = (heightDp * d).toInt().coerceAtLeast(1)
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x80FFFFFF.toInt()
+        color = dashColor
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * d
         pathEffect = DashPathEffect(floatArrayOf(3 * d, 4 * d), 0f)
@@ -37,7 +37,7 @@ fun sparkBitmap(context: Context, q: Quote?, widthDp: Float, heightDp: Float): B
         if (i == 0) path.moveTo(x, y(v)) else path.lineTo(x, y(v))
     }
     c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFD57B.toInt()
+        color = lineColor
         style = Paint.Style.STROKE
         strokeWidth = 2 * d
         strokeCap = Paint.Cap.ROUND

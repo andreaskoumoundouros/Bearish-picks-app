@@ -4,16 +4,28 @@ Home-screen widget for the stonks project's daily bullish and bearish lists. Kot
 
 ## What it shows
 
-- Hero: average move of the bullish picks. From the open during the session, open to close once the evening run has the result.
-- Rows, bullish first then bearish: ticker, 5-minute price line since the open (dashed line = open), % move. Taller sizes add last price and day low/high; large adds the top headline.
-- Under the hero: the bearish average and, after the close, the tech-universe average.
-- Tap a row to open the ticker on Yahoo Finance. Tap the refresh icon to refresh now.
+App (tap the bear icon):
+- Today: index moves after the close, the morning note, and the Bullish, Bearish and Watch lists with each pick's
+  intraday price line, % move, last price and range, and headline. Tap a pick to open it on Yahoo Finance.
+- Record: running results over every evaluated day (avg bullish day, bullish minus tech, days bullish beat tech,
+  bearish and watch averages), a by-day chart and table.
+- Gear icon: default widget settings, optionally applied to every placed widget.
 
-## Background strength
+Widget:
+- Hero: average move of the first list shown (Bullish by default), from the open or open to close.
+- Under it: the other lists' averages and, after the close, the tech average.
+- Rows per list: ticker, price line since the open (dashed = open), % move; taller sizes add price/range and headline.
+- Tap a row to open the ticker; tap the refresh icon to refresh now.
 
-Set when you add the widget, and later by long-pressing it and tapping the settings (pencil) icon.
-0% is fully clear, 100% is solid red. Opening the app from the launcher sets the default for widgets that have no own value.
-Android doesn't let widgets blur the wallpaper, so this is a plain see-through tint.
+## Widget settings
+
+Set when you add the widget; change later by long-pressing it and tapping the settings (pencil) icon.
+- Background: Red, Black, Navy, Green or Wallpaper (Material You), with a 0-100% strength slider.
+- Text: color Auto / Light / Dark, size Compact / Normal / Large.
+- Lists: show or hide Bullish, Bearish and Watch, and reorder them.
+- Row details: price line, price and range, headline.
+
+Android doesn't let widgets blur the wallpaper, so the background is a plain see-through tint.
 
 ## Data
 

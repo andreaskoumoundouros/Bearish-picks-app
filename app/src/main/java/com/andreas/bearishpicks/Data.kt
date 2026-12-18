@@ -18,12 +18,18 @@ val NY: ZoneId = ZoneId.of("America/New_York")
 /** One day's lists, as the scheduled task writes them to picks.json. */
 data class Pick(val sym: String, val headline: String, val close: Double?)
 data class PickList(val name: String, val avg: Double?, val picks: List<Pick>)
+/** One evaluated day of the track record: each list's open-to-close average, and the tech average. */
+data class Day(val date: String, val bull: Double?, val bear: Double?, val watch: Double?, val tech: Double?)
 data class Feed(
     val at: Long,
     val date: String,
     val done: Boolean,
     val tech: Double?,
     val lists: List<PickList>,
+    val spy: Double? = null,
+    val qqq: Double? = null,
+    val note: String = "",
+    val history: List<Day> = emptyList(),
 ) {
     val symbols: List<String> get() = lists.flatMap { l -> l.picks.map { it.sym } }.distinct()
 }
@@ -57,7 +63,9 @@ private fun parsePicks(arr: JSONArray?, done: Boolean): List<Pick> {
 }
 
 /**
- * Format: {"at", "date", "done", "tech", "lists": [{"name", "avg", "picks": [{"sym", "headline", "close"}]}]}.
+ * Format: {"at", "date", "done", "tech", "spy", "qqq", "note",
+ *   "lists": [{"name", "avg", "picks": [{"sym", "headline", "close"}]}],
+ *   "history": [{"date", "bull", "bear", "watch", "tech"}]}.
  * The older bearish-only format ("bear" and "picks" at the top) still reads as one list.
  */
 fun parseFeed(text: String): Feed {
@@ -75,7 +83,13 @@ fun parseFeed(text: String): Feed {
         listOf(PickList("Bearish", if (done) o.num("bear") else null, parsePicks(o.optJSONArray("picks"), done)))
     }
     val at = runCatching { Instant.parse(o.optString("at")).toEpochMilli() }.getOrDefault(0L)
-    return Feed(at, date, done, if (done) o.num("tech") else null, lists)
+    val h = o.optJSONArray("history") ?: JSONArray()
+    val history = (0 until h.length()).mapNotNull { h.optJSONObject(it) }
+        .filter { DATE.matches(it.optString("date")) }
+        .map { Day(it.getString("date"), it.num("bull"), it.num("bear"), it.num("watch"), it.num("tech")) }
+        .sortedBy { it.date }
+    return Feed(at, date, done, if (done) o.num("tech") else null, lists,
+        if (done) o.num("spy") else null, if (done) o.num("qqq") else null, o.optString("note").trim(), history)
 }
 
 fun httpGet(url: String): String {
@@ -148,7 +162,14 @@ fun price(v: Double): String = String.format(Locale.US, if (v >= 1000) "%.0f" el
  * open to close once the evening run has written the result. The other lists and the tech
  * average go on the line under it, and each list gets its own section of rows.
  */
-fun buildView(feed: Feed?, quotes: Map<String, Quote>, nowMs: Long, loadedAt: Long, error: String?): ViewData {
+fun buildView(
+    feed: Feed?,
+    quotes: Map<String, Quote>,
+    nowMs: Long,
+    loadedAt: Long,
+    error: String?,
+    shown: List<String> = ALL_LISTS,
+): ViewData {
     val now = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs), NY)
     val stale = error != null && nowMs - loadedAt > 45 * 60_000
     if (feed == null) {
@@ -171,7 +192,8 @@ fun buildView(feed: Feed?, quotes: Map<String, Quote>, nowMs: Long, loadedAt: Lo
         return if (moves.isEmpty()) null else moves.average()
     }
 
-    val lists = feed.lists.filter { it.picks.isNotEmpty() }
+    val lists = shown.mapNotNull { name -> feed.lists.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+        .filter { it.picks.isNotEmpty() }
     val ageDays = if (feed.at > 0) (nowMs - feed.at) / 86_400_000 else 0
     val tail = (if (ageDays >= 2) " · ${ageDays}d ago" else "") + (if (stale) " · offline" else "")
     val weekday = if (isToday) "" else LocalDate.parse(feed.date).dayOfWeek
