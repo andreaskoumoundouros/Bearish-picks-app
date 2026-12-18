@@ -42,7 +42,8 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        # Retry once: Maven Central sometimes answers runners with HTTP 429.
+        run: ./gradlew --no-daemon --stacktrace assembleRelease || { sleep 60; ./gradlew --no-daemon --stacktrace assembleRelease; }
 
       - uses: actions/upload-artifact@v4
         with:
